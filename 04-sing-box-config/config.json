@@ -1,0 +1,81 @@
+{
+  "log": { "level": "warn" },
+  "dns": {
+    "servers": [
+      { "type": "https", "tag": "国内DNS", "server": "223.5.5.5" },
+      { "type": "https", "tag": "国外DNS", "server": "8.8.8.8", "detour": "节点选择" }
+    ],
+    "rules": [
+      { "rule_set": "geosite-cn", "action": "route", "server": "国内DNS" }
+    ],
+    "final": "国外DNS",
+    "strategy": "ipv4_only"
+  },
+  "inbounds": [
+    {
+      "type": "tun",
+      "tag": "虚拟网卡",
+      "address": ["172.19.0.1/30"],
+      "auto_route": true,
+      "strict_route": true
+    },
+    { "type": "mixed", "tag": "本机代理", "listen": "127.0.0.1", "listen_port": 7890 }
+  ],
+  "outbounds": [
+    { "type": "selector", "tag": "节点选择", "outbounds": ["自动选择", "节点-1", "节点-2"] },
+    {
+      "type": "urltest",
+      "tag": "自动选择",
+      "outbounds": ["节点-1", "节点-2"],
+      "url": "https://www.gstatic.com/generate_204",
+      "interval": "5m"
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "节点-1",
+      "server": "node1.example.com",
+      "server_port": 8388,
+      "method": "aes-128-gcm",
+      "password": "换成你的密码"
+    },
+    {
+      "type": "trojan",
+      "tag": "节点-2",
+      "server": "node2.example.com",
+      "server_port": 443,
+      "password": "换成你的密码",
+      "tls": { "enabled": true, "server_name": "node2.example.com" }
+    },
+    { "type": "direct", "tag": "直连" }
+  ],
+  "http_clients": [{ "tag": "下载规则集", "detour": "节点选择" }],
+  "route": {
+    "rules": [
+      { "action": "sniff" },
+      { "protocol": "dns", "action": "hijack-dns" },
+      { "ip_is_private": true, "action": "route", "outbound": "直连" },
+      { "rule_set": ["geosite-cn", "geoip-cn"], "action": "route", "outbound": "直连" }
+    ],
+    "rule_set": [
+      {
+        "type": "remote",
+        "tag": "geosite-cn",
+        "format": "binary",
+        "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-cn.srs"
+      },
+      {
+        "type": "remote",
+        "tag": "geoip-cn",
+        "format": "binary",
+        "url": "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs"
+      }
+    ],
+    "final": "节点选择",
+    "default_domain_resolver": "国内DNS",
+    "default_http_client": "下载规则集",
+    "auto_detect_interface": true
+  },
+  "experimental": {
+    "cache_file": { "enabled": true }
+  }
+}

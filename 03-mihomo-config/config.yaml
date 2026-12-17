@@ -1,0 +1,109 @@
+# mihomo（Clash Meta）完整配置：国内直连，其余走节点。
+# 只要改一处：proxy-providers 里的 url，换成你的订阅地址。
+
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: warning
+ipv6: false
+external-controller: 127.0.0.1:9090
+# 控制接口的密码，建议换成自己的
+secret: change-me
+
+profile:
+  store-selected: true
+  store-fake-ip: true
+
+proxy-providers:
+  我的订阅:
+    type: http
+    url: https://example.com/your-subscription
+    path: ./providers/my.yaml
+    interval: 43200
+    # 订阅直连下载。订阅地址直连打不开时，不要只删这一行，先看 README 的说明
+    proxy: DIRECT
+    health-check:
+      enable: true
+      url: https://www.gstatic.com/generate_204
+      interval: 300
+
+proxy-groups:
+  - name: 节点选择
+    type: select
+    proxies: [自动选择]
+    use: [我的订阅]
+    empty-fallback: REJECT
+  - name: 自动选择
+    type: url-test
+    use: [我的订阅]
+    exclude-filter: 剩余|流量|到期|过期|重置|官网|套餐|客服
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    # 订阅没下载到时断开，不要悄悄变成直连
+    empty-fallback: REJECT
+
+dns:
+  enable: true
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-filter:
+    - '*.lan'
+    - '*.local'
+    - '+.msftconnecttest.com'
+    - '+.msftncsi.com'
+    - 'time.*.com'
+    - 'ntp.*.com'
+    - 'stun.*.*'
+  default-nameserver: [223.5.5.5, 119.29.29.29]
+  nameserver:
+    - https://dns.alidns.com/dns-query
+    - https://doh.pub/dns-query
+  # 只用来查节点服务器自己的域名
+  proxy-server-nameserver:
+    - https://dns.alidns.com/dns-query
+    - https://doh.pub/dns-query
+
+# 虚拟网卡：直接跑内核时才需要，要管理员权限。
+# 在 Clash Verge Rev、Clash Party 这类客户端里，用客户端自己的开关，别在这里开。
+tun:
+  enable: false
+  stack: mixed
+  auto-route: true
+  auto-detect-interface: true
+  dns-hijack: ['any:53', 'tcp://any:53']
+
+rule-providers:
+  cn:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/cn.mrs
+    path: ./rules/cn.mrs
+    interval: 86400
+    proxy: 节点选择
+  cn-ip:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.mrs
+    path: ./rules/cn-ip.mrs
+    interval: 86400
+    proxy: 节点选择
+
+rules:
+  # 自己的规则写在这里，从上往下，先命中的算数
+  # - DOMAIN-SUFFIX,example.com,节点选择
+  - DOMAIN-SUFFIX,lan,DIRECT
+  - DOMAIN-SUFFIX,local,DIRECT
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - RULE-SET,cn,DIRECT
+  # no-resolve：不为了匹配这条规则去查域名，打开国外网页时域名就不会交给国内 DNS
+  - RULE-SET,cn-ip,DIRECT,no-resolve
+  - MATCH,节点选择
+  # 节点不支持 UDP 时，内核会跳过上一行；没有下面这一行，这些流量就直连出去了
+  - MATCH,REJECT

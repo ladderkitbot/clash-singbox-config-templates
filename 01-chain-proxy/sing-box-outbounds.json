@@ -1,0 +1,21 @@
+{
+  "outbounds": [
+    {
+      "type": "shadowsocks",
+      "tag": "入口节点",
+      "server": "entry.example.com",
+      "server_port": 8388,
+      "method": "aes-128-gcm",
+      "password": "换成你的密码"
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "出口节点",
+      "server": "exit.example.com",
+      "server_port": 8388,
+      "method": "aes-128-gcm",
+      "password": "换成你的密码",
+      "detour": "入口节点"
+    }
+  ]
+}
